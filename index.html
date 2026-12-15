@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>おんがくアキネイター</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#ffd84d;--ink:#17130a;--soft:#3d3420;--ac:#ff3d2e;--card:#fff8dc}
+@media(prefers-color-scheme:dark){:root{--bg:#15130e;--ink:#fff3d6;--soft:#cfc4a6;--ac:#ff5a3c;--card:#221f17}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+main{max-width:560px;margin:0 auto;padding:20px 16px 48px}
+h1{font:400 clamp(30px,9vw,44px)/1.05 "Dela Gothic One",sans-serif;margin:4px 0 6px}
+.sub{margin:0 0 14px;color:var(--soft)}
+.q{font:400 15px "Dela Gothic One",sans-serif;color:var(--ac);margin:0 0 6px}
+.card{background:var(--card);border:3px solid var(--ink);border-radius:18px;padding:14px;box-shadow:6px 6px 0 var(--ink)}
+.t{font:400 clamp(21px,6vw,26px)/1.2 "Dela Gothic One",sans-serif;margin:2px 0;overflow-wrap:anywhere}
+.a{font-weight:700;margin:0 0 10px;overflow-wrap:anywhere}
+.player{border-radius:12px;overflow:hidden;background:#000;min-height:152px}
+.player iframe{display:block;width:100%;height:152px;border:0}
+.guess{margin:10px 0 0;padding:8px 10px;border-radius:10px;background:var(--bg);font-size:14px}
+.rate{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+button{font:inherit;font-weight:700;min-height:52px;border-radius:14px;border:3px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--ac);outline-offset:3px}
+.good{background:var(--ac);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+.chips button{min-height:44px;padding:0 14px;border-radius:999px;font-size:15px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.go{width:100%;background:var(--ac);color:#fff;font-size:18px}
+.row{display:flex;gap:10px;margin-top:12px}
+.row button{flex:1;min-height:44px;font-size:15px}
+.note{font-size:14px;color:var(--soft);margin:10px 0 0}
+h2{font:400 20px "Dela Gothic One",sans-serif;margin:28px 0 8px}
+ol{padding-left:1.4em;margin:0}li{margin:6px 0;overflow-wrap:anywhere}
+li a{color:var(--ink);font-weight:700}
+.rec{display:block;width:min(60vw,220px);margin:6px auto 16px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>おんがく<br>アキネイター</h1>
+<p class="sub">流れる曲に「いい・ふつう・ちがう」で答えてね。答えるほど好みの曲に寄せていくよ。</p>
+
+<section id="start">
+<svg class="rec" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="98" fill="#111"/><g fill="none" stroke="#2c2c2c" stroke-width="1.4"><circle cx="100" cy="100" r="88"/><circle cx="100" cy="100" r="76"/><circle cx="100" cy="100" r="64"/><circle cx="100" cy="100" r="52"/></g><circle cx="100" cy="100" r="36" fill="#ff3d2e"/><text x="100" y="114" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="40" fill="#fff">?</text></svg>
+<p class="q">まずは今の気分は？</p>
+<div class="chips" id="vibes"></div>
+<button class="go" id="go">スタート</button>
+</section>
+
+<section id="play" hidden>
+<p class="q" id="qno">Q.1</p>
+<div class="card">
+<p class="t" id="title"></p>
+<p class="a" id="artist"></p>
+<div class="player" id="player"></div>
+<p class="guess" id="guess" hidden></p>
+</div>
+<div class="rate">
+<button class="good" data-r="good">いい！</button>
+<button data-r="meh">ふつう</button>
+<button data-r="bad">ちがう</button>
+</div>
+<div class="row"><button id="skip">知らない・飛ばす</button><button id="reset">最初から</button></div>
+<p class="note">再生ボタンを押すとその場で流れるよ（Spotifyにログインしてないと30秒のプレビュー）。</p>
+</section>
+
+<section id="foundBox" hidden>
+<h2>見つけた曲</h2>
+<ol id="found"></ol>
+</section>
+</main>
+<script>
+{
+// [Spotify曲ID, 曲名, アーティスト, タグ]
+const POOL=[
+['3HBcQ5GenzAlBhCIgDGL3x','Your Hand in Mine','Explosions in the Sky','洋楽 ポストロック インスト 壮大 しっとり'],
+['6eTGxxQxiTFE6LfZHC33Wm','Hoppípolla','Sigur Rós','洋楽 ポストロック 歌あり 壮大 アガる'],
+['3s2MZsEfiMe7ZjiRtun6wv','Take Me Somewhere Nice','Mogwai','洋楽 ポストロック 歌あり しっとり'],
+['4wajJ1o7jWIg62YqpkHC7S','Weird Fishes/Arpeggi','Radiohead','洋楽 ロック 歌あり 浮遊感'],
+['08mG3Y1vljYA6bvDt4Wqkj','Back In Black','AC/DC','洋楽 ロック 歌あり 激しい 昔の曲'],
+['1NHWG8zxSEypSRF3UufrnO','Don\'t Stop Me Now','Queen','洋楽 ロック 歌あり アガる 昔の曲'],
+['5UWwZ5lm5PKu6eKsHAGxOk','Everlong','Foo Fighters','洋楽 ロック 歌あり 激しい'],
+['5FVd6KXrgO9B3JPmC8OPst','Do I Wanna Know?','Arctic Monkeys','洋楽 ロック 歌あり 重め'],
+['7kzKAuUzOITUauHAhoMoxA','Last Nite','The Strokes','洋楽 ロック インディー 歌あり アガる'],
+['6GyFP1nfCDB8lbD2bG0Hq9','Midnight City','M83','洋楽 エレクトロ 歌あり アガる 浮遊感'],
+['2usrT8QIbIk9y0NEtQwS4j','Intro','The xx','洋楽 インディー インスト しっとり'],
+['0DiWol3AO6WpXZgp0goxAV','One More Time','Daft Punk','洋楽 エレクトロ ダンス 歌あり アガる'],
+['69kOkLUCkxIZYexIgSG8rq','Get Lucky','Daft Punk','洋楽 ダンス 歌あり アガる'],
+['1uaGSDFsLdReQgg8p7Obwh','Avril 14th','Aphex Twin','洋楽 エレクトロ ピアノ インスト しっとり'],
+['7D0PZGU2aSwYWOvvMWzUUl','Kerala','Bonobo','洋楽 エレクトロ インスト 浮遊感'],
+['5MhMXTuVODDF234VDvSxQx','Awake','Tycho','洋楽 エレクトロ インスト 浮遊感 アガる'],
+['3GUvbYXOvFSuqHBbKlXeiM','aruarian dance','Nujabes','邦楽 ヒップホップ インスト しっとり'],
+['0d28khcov6AiegSCpG5TuT','Feel Good Inc.','Gorillaz','洋楽 ヒップホップ 歌あり 重め'],
+['3Ck96jIZdVzpWbbZ6mojsE','Mykonos','Fleet Foxes','洋楽 インディー フォーク 歌あり 浮遊感'],
+['35KiiILklye1JRRctaLUb4','Holocene','Bon Iver','洋楽 インディー フォーク 歌あり しっとり'],
+['6WY4wvlmgccWapnIg14Vy0','Merry Christmas Mr. Lawrence','坂本龍一','邦楽 ピアノ インスト しっとり'],
+['3dPtXHP0oXQ4HCWHsOA9js','夜に駆ける','YOASOBI','邦楽 J-POP 歌あり アガる'],
+['7Cd17G3oNQ34OWUwS8ZxfR','Lemon','米津玄師','邦楽 J-POP 歌あり しっとり'],
+['172fMG26G2OoEzzg0wn26r','白日','King Gnu','邦楽 ロック 歌あり しっとり'],
+['4a48lWUd64bZgHUDx0GZlj','新宝島','サカナクション','邦楽 ダンス エレクトロ 歌あり アガる'],
+['3txqYlzoDZGLoW8MGll9tQ','リライト','ASIAN KUNG-FU GENERATION','邦楽 ロック 歌あり 激しい'],
+['2SJA5InAgk5UzXI8jIO9bf','ばらの花 (Rei Harakami Remix)','くるり','邦楽 エレクトロ 歌あり 浮遊感']
+].map(([id,t,a,g])=>({id,t,a,tags:g.split(' ')}));
+const VIBES=['おまかせ','しっとり','アガる','ロック','エレクトロ','邦楽','インスト'];
+const KEY='ongaku-akinator-site-v1';
+const $=id=>document.getElementById(id);
+let S={vibe:'おまかせ',hist:[],cur:null};
+try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&Array.isArray(v.hist))S=Object.assign(S,v)}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const byId=id=>POOL.find(p=>p.id===id);
+
+function weights(){
+ const w={};
+ S.hist.forEach(h=>{const p=byId(h.id);if(!p)return;const d={good:2,meh:.3,bad:-2,skip:0}[h.r];p.tags.forEach(k=>w[k]=(w[k]||0)+d)});
+ if(S.vibe!=='おまかせ')w[S.vibe]=(w[S.vibe]||0)+1.5;
+ return w;
+}
+function pick(){
+ const left=POOL.filter(p=>!S.hist.some(h=>h.id===p.id));
+ if(!left.length)return null;
+ const w=weights(),rated=S.hist.filter(h=>h.r!=='skip').length,last=S.hist.length?byId(S.hist[S.hist.length-1].id):null;
+ left.forEach(p=>{
+  let s=p.tags.reduce((s,k)=>s+(w[k]||0),0);
+  if(rated<3){ // 序盤はまだ聴いてない方向を広く試す
+   const seen=new Set(S.hist.flatMap(h=>(byId(h.id)||{tags:[]}).tags));
+   s=s*.5+p.tags.filter(k=>!seen.has(k)).length;
+  }
+  if(last&&last.a===p.a)s-=3;
+  p.s=s+Math.random()*1.2;
+ });
+ left.sort((x,y)=>y.s-x.s);return left[0];
+}
+function guessText(){
+ const e=Object.entries(weights()).filter(([k,v])=>v>=2).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]);
+ const n=Object.entries(weights()).filter(([k,v])=>v<=-2).sort((a,b)=>a[1]-b[1]).slice(0,2).map(x=>x[0]);
+ if(!e.length&&!n.length)return '';
+ return (e.length?e.join('・')+'が好きそう':'')+(e.length&&n.length?'。':'')+(n.length?n.join('・')+'はちがうっぽい':'');
+}
+function vibesUI(){
+ const box=$('vibes');box.textContent='';
+ VIBES.forEach(v=>{const b=document.createElement('button');b.textContent=v;b.setAttribute('aria-pressed',S.vibe===v);b.onclick=()=>{S.vibe=v;vibesUI()};box.appendChild(b)});
+}
+function foundUI(){
+ const g=S.hist.filter(h=>h.r==='good').map(h=>byId(h.id)).filter(Boolean);
+ $('foundBox').hidden=!g.length;const ol=$('found');ol.textContent='';
+ g.forEach(p=>{const li=document.createElement('li'),a=document.createElement('a');a.href='https://open.spotify.com/track/'+p.id;a.target='_blank';a.rel='noopener';a.textContent=p.t;li.append(a,' / '+p.a);ol.appendChild(li)});
+}
+function show(p){
+ $('qno').textContent='Q.'+(S.hist.length+1);
+ if(!p){$('title').textContent='用意した曲を全部聴いたよ！';$('artist').textContent='「最初から」でもう一周できるよ';$('player').textContent='';$('player').hidden=true;return}
+ $('player').hidden=false;
+ $('title').textContent=p.t;$('artist').textContent=p.a;
+ const f=document.createElement('iframe');
+ f.src='https://open.spotify.com/embed/track/'+p.id+'?utm_source=generator';
+ f.allow='autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
+ f.loading='lazy';f.title=p.t+' の再生プレーヤー';
+ $('player').replaceChildren(f);
+ const g=guessText();$('guess').hidden=!g;$('guess').textContent=g?'わたしの推理：'+g:'';
+}
+function next(){const p=pick();S.cur=p?p.id:null;save();show(p)}
+function rate(r){if(!S.cur)return;S.hist.push({id:S.cur,r});foundUI();next();scrollTo({top:0,behavior:'smooth'})}
+document.querySelectorAll('.rate button').forEach(b=>b.onclick=()=>rate(b.dataset.r));
+$('skip').onclick=()=>rate('skip');
+$('go').onclick=()=>{$('start').hidden=true;$('play').hidden=false;next()};
+$('reset').onclick=()=>{S={vibe:S.vibe,hist:[],cur:null};save();foundUI();$('play').hidden=true;$('start').hidden=false};
+vibesUI();foundUI();
+if(S.cur||S.hist.length){$('start').hidden=true;$('play').hidden=false;S.cur?show(byId(S.cur)):next()}
+}
+</script>
+</body>
+</html>
