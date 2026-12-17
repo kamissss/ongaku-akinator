@@ -35,6 +35,20 @@ button:focus-visible{outline:3px solid var(--ac);outline-offset:3px}
 h2{font:400 20px "Dela Gothic One",sans-serif;margin:28px 0 8px}
 ol{padding-left:1.4em;margin:0}li{margin:6px 0;overflow-wrap:anywhere}
 li a{color:var(--ink);font-weight:700}
+.hist{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.hist li{margin:0;background:var(--card);border:2px solid var(--ink);border-radius:12px;padding:8px 10px}
+.hrow{display:flex;align-items:center;gap:10px}
+.hrow .tx{flex:1;line-height:1.35}
+.hrow .tx small{display:block;color:var(--soft);font-size:13px}
+.bd{flex:none;font-size:13px;font-weight:700;padding:2px 8px;border-radius:999px;border:2px solid var(--ink)}
+.bd.good{background:var(--ac);color:#fff}.bd.bad{background:var(--ink);color:var(--bg)}
+.hrow button{flex:none;min-height:44px;padding:0 12px;font-size:14px;border-radius:999px}
+.hist .player{margin-top:8px}
+.tabs{display:flex;gap:8px;margin:0 0 10px}
+.tabs button{min-height:40px;padding:0 14px;border-radius:999px;font-size:14px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.clr{margin-top:12px;min-height:44px;padding:0 14px;font-size:14px;background:transparent}
+.ask{margin-top:10px;font-size:14px}.ask button{min-height:44px;padding:0 14px;font-size:14px;margin:6px 6px 0 0}
 .rec{display:block;width:min(60vw,220px);margin:6px auto 16px}
 [hidden]{display:none!important}
 </style>
@@ -68,9 +82,12 @@ li a{color:var(--ink);font-weight:700}
 <p class="note">再生ボタンを押すとその場で流れるよ（Spotifyにログインしてないと30秒のプレビュー）。</p>
 </section>
 
-<section id="foundBox" hidden>
-<h2>見つけた曲</h2>
-<ol id="found"></ol>
+<section id="histBox" hidden>
+<h2>これまでの曲</h2>
+<div class="tabs"><button id="fAll" aria-pressed="true">ぜんぶ</button><button id="fGood" aria-pressed="false">いいだけ</button></div>
+<ul class="hist" id="hist"></ul>
+<button class="clr" id="clr">履歴を消す</button>
+<div class="ask" id="ask" hidden>履歴を全部消す？元に戻せないよ。<br><button class="good" id="clrYes">消す</button><button id="clrNo">やめる</button></div>
 </section>
 </main>
 <script>
@@ -108,8 +125,13 @@ const POOL=[
 const VIBES=['おまかせ','しっとり','アガる','ロック','エレクトロ','邦楽','インスト'];
 const KEY='ongaku-akinator-site-v1';
 const $=id=>document.getElementById(id);
-let S={vibe:'おまかせ',hist:[],cur:null};
+let S={vibe:'おまかせ',hist:[],cur:null,log:[]};
 try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&Array.isArray(v.hist))S=Object.assign(S,v)}catch(e){}
+if(!Array.isArray(S.log))S.log=S.hist.map(h=>({id:h.id,r:h.r,at:null})); // 前のバージョンの記録を引き継ぐ
+let filt='all',openId=null;
+const RL={good:'いい',meh:'ふつう',bad:'ちがう',skip:'知らない'};
+const fmt=t=>{if(!t)return '';const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()+' '+d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')};
+const embed=(p)=>{const f=document.createElement('iframe');f.src='https://open.spotify.com/embed/track/'+p.id+'?utm_source=generator';f.allow='autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';f.loading='lazy';f.title=p.t+' の再生プレーヤー';return f};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const byId=id=>POOL.find(p=>p.id===id);
 
@@ -145,9 +167,24 @@ function vibesUI(){
  VIBES.forEach(v=>{const b=document.createElement('button');b.textContent=v;b.setAttribute('aria-pressed',S.vibe===v);b.onclick=()=>{S.vibe=v;vibesUI()};box.appendChild(b)});
 }
 function foundUI(){
- const g=S.hist.filter(h=>h.r==='good').map(h=>byId(h.id)).filter(Boolean);
- $('foundBox').hidden=!g.length;const ol=$('found');ol.textContent='';
- g.forEach(p=>{const li=document.createElement('li'),a=document.createElement('a');a.href='https://open.spotify.com/track/'+p.id;a.target='_blank';a.rel='noopener';a.textContent=p.t;li.append(a,' / '+p.a);ol.appendChild(li)});
+ $('histBox').hidden=!S.log.length;
+ $('fAll').setAttribute('aria-pressed',filt==='all');$('fGood').setAttribute('aria-pressed',filt==='good');
+ const ul=$('hist');ul.textContent='';
+ S.log.map((h,i)=>({h,i})).reverse().filter(({h})=>filt==='all'||h.r==='good').forEach(({h,i})=>{
+  const p=byId(h.id);if(!p)return;
+  const li=document.createElement('li'),row=document.createElement('div');row.className='hrow';
+  const bd=document.createElement('span');bd.className='bd '+h.r;bd.textContent=RL[h.r]||'';
+  const tx=document.createElement('div');tx.className='tx';
+  const a=document.createElement('a');a.href='https://open.spotify.com/track/'+p.id;a.target='_blank';a.rel='noopener';a.textContent=p.t;
+  const sm=document.createElement('small');sm.textContent=p.a+(h.at?'　'+fmt(h.at):'');
+  tx.append(a,sm);
+  const b=document.createElement('button');const key=i+':'+p.id;b.textContent=openId===key?'閉じる':'▶ 聴く';
+  b.onclick=()=>{openId=openId===key?null:key;foundUI()};
+  row.append(bd,tx,b);li.appendChild(row);
+  if(openId===key){const pl=document.createElement('div');pl.className='player';pl.appendChild(embed(p));li.appendChild(pl)}
+  ul.appendChild(li);
+ });
+ if(!ul.children.length){const li=document.createElement('li');li.textContent='まだ「いい」の曲はないよ';ul.appendChild(li)}
 }
 function show(p){
  $('qno').textContent='Q.'+(S.hist.length+1);
@@ -162,11 +199,14 @@ function show(p){
  const g=guessText();$('guess').hidden=!g;$('guess').textContent=g?'わたしの推理：'+g:'';
 }
 function next(){const p=pick();S.cur=p?p.id:null;save();show(p)}
-function rate(r){if(!S.cur)return;S.hist.push({id:S.cur,r});foundUI();next();scrollTo({top:0,behavior:'smooth'})}
+function rate(r){if(!S.cur)return;S.hist.push({id:S.cur,r});S.log.push({id:S.cur,r,at:Date.now()});foundUI();next();scrollTo({top:0,behavior:'smooth'})}
 document.querySelectorAll('.rate button').forEach(b=>b.onclick=()=>rate(b.dataset.r));
 $('skip').onclick=()=>rate('skip');
 $('go').onclick=()=>{$('start').hidden=true;$('play').hidden=false;next()};
-$('reset').onclick=()=>{S={vibe:S.vibe,hist:[],cur:null};save();foundUI();$('play').hidden=true;$('start').hidden=false};
+$('reset').onclick=()=>{S={vibe:S.vibe,hist:[],cur:null,log:S.log};save();foundUI();$('play').hidden=true;$('start').hidden=false};
+$('fAll').onclick=()=>{filt='all';foundUI()};$('fGood').onclick=()=>{filt='good';foundUI()};
+$('clr').onclick=()=>{$('ask').hidden=false};$('clrNo').onclick=()=>{$('ask').hidden=true};
+$('clrYes').onclick=()=>{S.log=[];openId=null;save();$('ask').hidden=true;foundUI()};
 vibesUI();foundUI();
 if(S.cur||S.hist.length){$('start').hidden=true;$('play').hidden=false;S.cur?show(byId(S.cur)):next()}
 }
