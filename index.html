@@ -81,6 +81,7 @@ li a{color:var(--ink);font-weight:700}
 <p class="t" id="title"></p>
 <p class="a" id="artist"></p>
 <div class="player" id="player"></div>
+<p class="note" id="tapHint">最初の1曲だけ、プレーヤーの再生ボタンを押してね。そのあとは評価すると次の曲が自動で流れるよ。</p>
 <p class="guess" id="guess" hidden></p>
 <div class="row" id="moreBox" hidden><button class="good" id="retry">もう一回探す</button><button id="login2">Spotifyにログインして無限モード</button></div>
 </div>
@@ -90,7 +91,7 @@ li a{color:var(--ink);font-weight:700}
 <button data-r="bad">ちがう</button>
 </div>
 <div class="row"><button id="skip">知らない・飛ばす</button><button id="reset">最初から</button></div>
-<p class="note" id="note">再生ボタンを押すとその場で流れるよ（このブラウザでSpotifyにログインしてないと30秒のプレビュー）。</p>
+<p class="note" id="note">このブラウザでSpotifyにログインしてないと30秒のプレビューになるよ。</p>
 <button class="mini" id="login3" hidden>Spotifyにログインして無限モードにする</button>
 </section>
 
@@ -275,6 +276,25 @@ function guessText(){
  return (e.length?e.join('・')+'が好きそう':'')+(e.length&&n.length?'。':'')+(n.length?n.join('・')+'はちがうっぽい':'');
 }
 
+// ---- メインのプレーヤー（Spotify iFrame APIで、次の曲を自動で再生） ----
+let IFA=null,CTL=null,ctlEl=null,want=null,started=false,apiFailed=false;
+window.onSpotifyIframeApiReady=api=>{IFA=api;if(want&&!CTL)makeCtl(want)};
+(()=>{const sc=document.createElement('script');sc.src='https://open.spotify.com/embed/iframe-api/v1';sc.async=true;sc.onerror=()=>{apiFailed=true;if(want)playTrack(want)};document.head.appendChild(sc);setTimeout(()=>{if(!IFA){apiFailed=true;if(want&&!CTL)playTrack(want)}},6000)})();
+function makeCtl(p){
+ const box=$('player');box.textContent='';const el=document.createElement('div');box.appendChild(el);ctlEl=box;
+ IFA.createController(el,{uri:'spotify:track:'+p.id,width:'100%',height:152},c=>{
+  CTL=c;
+  c.addListener('playback_update',e=>{if(e&&e.data&&!e.data.isPaused&&e.data.position>0){started=true;$('tapHint').hidden=true}});
+  c.addListener('ready',()=>{if(started)c.play()});
+ });
+}
+function playTrack(p){
+ want=p;
+ if(CTL){(CTL.loadUri||CTL.loadEntity).call(CTL,'spotify:track:'+p.id);if(started){setTimeout(()=>CTL.play(),700)}return}
+ if(IFA&&!apiFailed){makeCtl(p);return}
+ $('player').replaceChildren(embed(p)); // APIが読めないあいだは今までのプレーヤー
+}
+
 // ---- 画面 ----
 function authMsg(t){$('authMsg').hidden=!t;$('authMsg').textContent=t||''}
 function modeUI(){
@@ -320,7 +340,7 @@ function show(p,why){
  }
  setRate(true);$('player').hidden=false;
  $('title').textContent=p.t;$('artist').textContent=p.a;
- $('player').replaceChildren(embed(p));
+ playTrack(p);
  const g=guessText();$('guess').hidden=!g;$('guess').textContent=g?'わたしの推理：'+g:'';
 }
 function explain(e){
