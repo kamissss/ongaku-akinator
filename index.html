@@ -74,6 +74,13 @@ body.playing main{padding-top:10px}
 .ic b{font-size:28px}.ic small{font-size:11px;margin-top:3px}
 #heart[aria-pressed=true]{background:var(--ac);color:#fff}
 .swipe{text-align:center;font-size:13px;color:var(--soft);margin:4px 0 0}
+.player.au{display:flex;align-items:center;gap:12px;padding:10px;background:#1c1c22;min-height:0}
+.player.au .ld{color:#aaa;margin:0;padding:40px 6px;font-size:14px}
+.player .art{width:96px;height:96px;border-radius:8px;object-fit:cover;background:#333;flex:none}
+.player .pp{width:56px;height:56px;border-radius:50%;flex:none;font-size:20px;padding:0;background:#1db954;color:#000;border:0}
+.player .pi{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.player .pi small{color:#aaa}.player .pi a{color:#1db954;font-size:14px}
+.player .pb{height:4px;background:#444;border-radius:2px;overflow:hidden}.player .pb i{display:block;height:100%;width:0;background:#1db954}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -99,7 +106,7 @@ body.playing main{padding-top:10px}
 <p class="t" id="title"></p>
 <p class="a" id="artist"></p>
 <div class="player" id="player"></div>
-<p class="note" id="tapHint">最初の1曲だけ、プレーヤーの再生ボタンを押してね。そのあとはスワイプすると次の曲が自動で流れるよ。</p>
+<p class="note" id="tapHint" hidden></p>
 <p class="guess" id="guess" hidden></p>
 <div class="row" id="moreBox" hidden><button class="good" id="retry">もう一回探す</button><button id="login2">Spotifyにログインして無限モード</button></div>
 </div>
@@ -108,7 +115,7 @@ body.playing main{padding-top:10px}
 </div>
 </div>
 <div class="row"><button id="nextBtn">次の曲へ</button><button id="reset">最初から</button></div>
-<p class="note" id="note">このブラウザでSpotifyにログインしてないと30秒のプレビューになるよ。</p>
+<p class="note" id="note">曲は30秒の試聴で流れるよ。フルで聴きたいときは「Spotifyでフルで聴く」から。</p>
 <button class="mini" id="login3" hidden>Spotifyにログインして無限モードにする</button>
 </section>
 
@@ -122,8 +129,9 @@ body.playing main{padding-top:10px}
 </main>
 <script>
 {
-const CLIENT_ID='9c27d215147d44d0a40bde00c007440c';
+const CLIENT_ID='9c27d215147d44d0a40bde00c007440c'; // はかせのSpotifyアプリのClient ID
 const REDIRECT='https://kamissss.github.io/ongaku-akinator/';
+// [Spotify曲ID, 曲名, アーティスト, タグ]
 const POOL=[
 ['3HBcQ5GenzAlBhCIgDGL3x','Your Hand in Mine','Explosions in the Sky','洋楽 ポストロック インスト 壮大 しっとり'],
 ['6eTGxxQxiTFE6LfZHC33Wm','Hoppípolla','Sigur Rós','洋楽 ポストロック 歌あり 壮大 アガる'],
@@ -302,31 +310,69 @@ function guessText(){
  return (e.length?e.join('・')+'が好きそう':'')+(e.length&&n.length?'。':'')+(n.length?n.join('・')+'はちがうっぽい':'');
 }
 
-// ---- メインのプレーヤー（Spotify iFrame APIで、次の曲を自動で再生） ----
-let IFA=null,CTL=null,ctlEl=null,want=null,started=false,apiFailed=false;
-let L={ms:null,dur:null}; // いまの曲を聴いた長さ
-window.onSpotifyIframeApiReady=api=>{IFA=api;if(want&&!CTL)makeCtl(want)};
-(()=>{const sc=document.createElement('script');sc.src='https://open.spotify.com/embed/iframe-api/v1';sc.async=true;sc.onerror=()=>{apiFailed=true;if(want)playTrack(want)};document.head.appendChild(sc);setTimeout(()=>{if(!IFA){apiFailed=true;if(want&&!CTL)playTrack(want)}},6000)})();
-function makeCtl(p){
- const box=$('player');box.textContent='';const el=document.createElement('div');box.appendChild(el);ctlEl=box;
- IFA.createController(el,{uri:'spotify:track:'+p.id,width:'100%',height:152},c=>{
-  CTL=c;
-  c.addListener('playback_update',e=>{
-   const d=e&&e.data;if(!d)return;
-   const mine=!d.playingURI||!want||d.playingURI==='spotify:track:'+want.id;
-   if(mine&&d.position>0){L.ms=Math.max(L.ms||0,d.position);if(d.duration)L.dur=d.duration;$('lt').textContent=secs(L.ms)+' 聴いた'}
-   if(!d.isPaused&&d.position>0){started=true;$('tapHint').hidden=true}
-  });
-  c.addListener('ready',()=>{if(started)c.play()});
+// ---- メインのプレーヤー ----
+// iPhoneのSafariは、ページの操作からSpotifyの埋め込みの中を鳴らせない。
+// だから音はページ自身の<audio>で鳴らす（iTunesの30秒試聴）。一度タップで鳴らした<audio>は、
+// そのあと曲を差し替えても続けて鳴らせる。試聴が見つからない曲だけSpotifyの埋め込みに戻す。
+const au=new Audio();au.preload='auto';au.setAttribute('playsinline','');
+const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+let unlocked=false,want=null,curUrl=null,L={ms:null,dur:null};
+const PV={}; // 曲ID → {url,art} か null
+function unlock(){ // かならずタップ・スワイプの処理の中で呼ぶ
+ if(unlocked)return;
+ try{if(!au.src)au.src=SILENT;const r=au.play();unlocked=true;if(r&&r.catch)r.catch(()=>{unlocked=false})}catch(e){}
+}
+const norm=s=>(s||'').toLowerCase().normalize('NFKC').replace(/\s*[-–]\s*(remaster|live|mono|stereo|single|radio|feat).*$/i,'').replace(/[\(\[（【].*?[\)\]）】]/g,'').replace(/feat\..*$/,'').replace(/[^\p{L}\p{N}]/gu,'');
+let jp=0;
+function itunes(term){
+ return new Promise(res=>{
+  const cb='__it'+(++jp),sc=document.createElement('script');let done=false;
+  const end=v=>{if(done)return;done=true;delete window[cb];sc.remove();res(v)};
+  window[cb]=d=>end(d&&d.results||[]);
+  sc.onerror=()=>end([]);setTimeout(()=>end([]),7000);
+  sc.src='https://itunes.apple.com/search?'+new URLSearchParams({term,entity:'song',limit:'15',country:'JP',callback:cb});
+  document.head.appendChild(sc);
  });
 }
-function playTrack(p){
- want=p;L={ms:null,dur:null};$('lt').textContent='';
- if(CTL){(CTL.loadUri||CTL.loadEntity).call(CTL,'spotify:track:'+p.id);if(started){setTimeout(()=>CTL.play(),700)}return}
- if(IFA&&!apiFailed){makeCtl(p);return}
- $('player').replaceChildren(embed(p)); // APIが読めないあいだは今までのプレーヤー
+async function preview(p){
+ if(p.id in PV)return PV[p.id];
+ const T=norm(p.t),Ar=norm(p.a.split(/,|、|&| x /i)[0]);
+ const tTerm=p.t.replace(/\s*[-–]\s*(remaster|live|mono|stereo).*$/i,'').replace(/[\(\[（【].*?[\)\]）】]/g,'').trim();
+ let rs=await itunes(tTerm+' '+p.a.split(/,|、/)[0]);
+ const ok=r=>r.previewUrl&&/^https:\/\/[a-z0-9.-]+\.(apple|mzstatic)\.com\//.test(r.previewUrl);
+ const score=r=>{const rt=norm(r.trackName),ra=norm(r.artistName);let s=0;
+  if(ra&&Ar&&(ra.includes(Ar)||Ar.includes(ra)))s+=2;if(rt===T)s+=2;else if(rt&&T&&(rt.includes(T)||T.includes(rt)))s+=1;return s};
+ let best=null,bs=0;rs.filter(ok).forEach(r=>{const s=score(r);if(s>bs){bs=s;best=r}});
+ const v=best&&bs>=3?{url:best.previewUrl,art:(best.artworkUrl100||'').replace(/100x100bb/,'300x300bb')}:null;
+ PV[p.id]=v;return v;
 }
-
+function lt(){$('lt').textContent=L.ms?secs(L.ms)+' 聴いた':''}
+au.addEventListener('timeupdate',()=>{if(!want||!curUrl||au.src!==curUrl)return;const ms=au.currentTime*1000;if(ms>0){L.ms=Math.max(L.ms||0,ms);if(au.duration&&isFinite(au.duration))L.dur=au.duration*1000;lt();bar()}});
+au.addEventListener('play',()=>{if(au.src!==SILENT){$('tapHint').hidden=true;pp()}});
+au.addEventListener('pause',pp);au.addEventListener('ended',pp);
+function pp(){const b=document.getElementById('pp');if(b){const on=!au.paused&&!au.ended;b.textContent=on?'❚❚':'▶';b.setAttribute('aria-label',on?'止める':'再生')}}
+function bar(){const f=document.getElementById('pbar');if(f&&au.duration)f.style.width=Math.min(100,au.currentTime/au.duration*100)+'%'}
+function tryPlay(){const r=au.play();if(r&&r.catch)r.catch(()=>{$('tapHint').hidden=false;pp()})}
+async function playTrack(p){
+ want=p;curUrl=null;L={ms:null,dur:null};lt();au.pause();
+ const box=$('player');box.className='player au';box.textContent='';
+ const ld=document.createElement('p');ld.className='ld';ld.textContent='試聴を探してるよ…';box.appendChild(ld);
+ const v=await preview(p);
+ if(want!==p)return;
+ box.textContent='';
+ if(!v){box.className='player';box.appendChild(embed(p));$('tapHint').textContent='この曲は試聴が見つからなかったから、プレーヤーの再生ボタンを押してね';$('tapHint').hidden=false;return}
+ const img=document.createElement('img');img.alt='';img.src=v.art;img.className='art';
+ const b=document.createElement('button');b.id='pp';b.className='pp';b.textContent='▶';
+ b.onclick=()=>{unlock();if(au.paused||au.ended){if(au.ended)au.currentTime=0;tryPlay()}else au.pause()};
+ const info=document.createElement('div');info.className='pi';
+ const sp=document.createElement('a');sp.href='https://open.spotify.com/track/'+p.id;sp.target='_blank';sp.rel='noopener';sp.textContent='Spotifyでフルで聴く';
+ const pb=document.createElement('div');pb.className='pb';const f=document.createElement('i');f.id='pbar';pb.appendChild(f);
+ const sm=document.createElement('small');sm.textContent='30秒の試聴';
+ info.append(sm,pb,sp);box.append(img,b,info);
+ curUrl=v.url;au.src=v.url;au.currentTime=0;
+ $('tapHint').textContent='止まってたら▶を押してね。1回押せば、そのあとはスワイプで勝手に流れるよ';
+ if(unlocked)tryPlay();else{$('tapHint').hidden=false;pp()}
+}
 // ---- 画面 ----
 function authMsg(t){$('authMsg').hidden=!t;$('authMsg').textContent=t||''}
 function modeUI(){
@@ -366,6 +412,7 @@ function show(p,why){
  $('qno').textContent='Q.'+(S.hist.length+1);
  $('moreBox').hidden=true;
  if(!p){
+  want=null;au.pause();
   $('player').textContent='';$('player').hidden=true;$('guess').hidden=true;setRate(false);
   if(A){$('title').textContent='曲が見つからなかったよ';$('artist').textContent=why||'もう一回探してみて'}
   else{$('title').textContent='用意した曲を全部聴いたよ！';$('artist').textContent=CLIENT_ID?'Spotifyにログインすると、用意なしで無限に出せるよ':'「最初から」でもう一周できるよ'}
@@ -395,13 +442,14 @@ async function next(){
 }
 function advance(r){ // いまの曲を記録して、次の曲へ（スワイプ・ボタン共通）
  if(busy||moving)return;
+ unlock();au.pause();
  if(!S.cur){next();return}
  const e={id:S.cur,r:r||mark||'none',ms:L.ms,dur:L.dur};
  S.hist.push(e);S.log.push(Object.assign({at:Date.now()},e));foundUI();
  const sl=$('slide');sl.classList.add('out');moving=true;
  setTimeout(()=>{sl.classList.remove('out');sl.classList.add('in');next();requestAnimationFrame(()=>requestAnimationFrame(()=>{sl.classList.remove('in');moving=false}))},260);
 }
-$('heart').onclick=()=>{mark=mark==='good'?null:'good';heartUI()};
+$('heart').onclick=()=>{unlock();mark=mark==='good'?null:'good';heartUI()};
 $('nope').onclick=()=>advance('bad');
 $('nextBtn').onclick=()=>advance();
 // 縦スワイプ
@@ -418,9 +466,9 @@ let wheelLock=0;
 $('feed').addEventListener('wheel',e=>{if(e.deltaY>40&&Date.now()>wheelLock&&!$('play').hidden){wheelLock=Date.now()+900;e.preventDefault();advance()}},{passive:false});
 addEventListener('keydown',e=>{if($('play').hidden||/INPUT|TEXTAREA/.test((e.target.tagName||'')))return;if(e.key==='ArrowDown'){e.preventDefault();advance()}});
 function playing(on){document.body.classList.toggle('playing',on);$('start').hidden=on;$('play').hidden=!on}
-$('go').onclick=()=>{playing(true);next()};
-$('reset').onclick=()=>{S={vibe:S.vibe,hist:[],cur:null,log:S.log,tracks:S.tracks};save();foundUI();modeUI();playing(false)};
-$('retry').onclick=()=>next();
+$('go').onclick=()=>{unlock();playing(true);next()};
+$('reset').onclick=()=>{want=null;au.pause();S={vibe:S.vibe,hist:[],cur:null,log:S.log,tracks:S.tracks};save();foundUI();modeUI();playing(false)};
+$('retry').onclick=()=>{unlock();next()};
 $('login').onclick=login;$('login2').onclick=login;$('login3').onclick=login;$('logout').onclick=logout;
 $('fAll').onclick=()=>{filt='all';foundUI()};$('fGood').onclick=()=>{filt='good';foundUI()};
 $('clr').onclick=()=>{$('ask').hidden=false};$('clrNo').onclick=()=>{$('ask').hidden=true};
