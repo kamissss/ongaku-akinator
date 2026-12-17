@@ -49,9 +49,11 @@ li a{color:var(--ink);font-weight:700}
 .tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .clr{margin-top:12px;min-height:44px;padding:0 14px;font-size:14px;background:transparent}
 .ask{margin-top:10px;font-size:14px}
-.mode{margin-top:14px;font-size:14px;color:var(--soft)}
+.mode{margin:0 0 16px;padding:12px;border:3px solid var(--ink);border-radius:14px;background:var(--card);font-size:14px}
 .mode p{margin:0 0 6px}
 .mode button{width:100%;margin-top:6px}
+.mode #login{background:#1db954;color:#fff}
+#authMsg{margin:-8px 0 14px}
 #moreBox{flex-wrap:wrap}
 #moreBox button{flex:1 1 160px}.ask button{min-height:44px;padding:0 14px;font-size:14px;margin:6px 6px 0 0}
 .rec{display:block;width:min(60vw,220px);margin:6px auto 16px}
@@ -62,14 +64,14 @@ li a{color:var(--ink);font-weight:700}
 <main>
 <h1>スーパー<br>ディグ</h1>
 <p class="sub">流れる曲に「いい・ふつう・ちがう」で答えてね。答えるほど好みの曲に寄せていくよ。</p>
+<div class="mode" id="modeBox" hidden><p id="modeTxt"></p><button id="login">Spotifyにログインして無限モードにする</button><button id="logout" hidden>ログアウト</button></div>
+<p class="note" id="authMsg" hidden></p>
 
 <section id="start">
 <svg class="rec" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="98" fill="#111"/><g fill="none" stroke="#2c2c2c" stroke-width="1.4"><circle cx="100" cy="100" r="88"/><circle cx="100" cy="100" r="76"/><circle cx="100" cy="100" r="64"/><circle cx="100" cy="100" r="52"/></g><circle cx="100" cy="100" r="36" fill="#ff3d2e"/><text x="100" y="114" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="40" fill="#fff">?</text></svg>
 <p class="q">まずは今の気分は？</p>
 <div class="chips" id="vibes"></div>
 <button class="go" id="go">スタート</button>
-<div class="mode" id="modeBox" hidden><p id="modeTxt"></p><button id="login">Spotifyにログインして無限モードにする</button><button id="logout" hidden>ログアウト</button></div>
-<p class="note" id="authMsg" hidden></p>
 </section>
 
 <section id="play" hidden>
