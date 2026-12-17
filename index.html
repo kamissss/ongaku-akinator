@@ -353,7 +353,7 @@ au.addEventListener('error',()=>{if(!curUrl||au.src!==curUrl)return;const c=au.e
 au.addEventListener('pause',pp);au.addEventListener('ended',pp);
 function pp(){const b=document.getElementById('pp');if(b){const on=!au.paused&&!au.ended;b.textContent=on?'❚❚':'▶';b.setAttribute('aria-label',on?'止める':'再生')}}
 function bar(){const f=document.getElementById('pbar');if(f&&au.duration)f.style.width=Math.min(100,au.currentTime/au.duration*100)+'%'}
-function tryPlay(){const r=au.play();if(r&&r.catch)r.catch(()=>{$('tapHint').hidden=false;pp()})}
+function tryPlay(){const r=au.play();if(r&&r.catch)r.catch(e=>{if(e&&e.name==='NotAllowedError')unlocked=false;$('tapHint').hidden=false;pp()})}
 async function playTrack(p){
  want=p;curUrl=null;L={ms:null,dur:null};lt();au.pause();
  const box=$('player');box.className='player au';box.textContent='';
@@ -364,7 +364,7 @@ async function playTrack(p){
  if(!v){box.className='player';box.appendChild(embed(p));$('tapHint').textContent='この曲は試聴が見つからなかったから、プレーヤーの再生ボタンを押してね';$('tapHint').hidden=false;return}
  const img=document.createElement('img');img.alt='';img.src=v.art;img.className='art';
  const b=document.createElement('button');b.id='pp';b.className='pp';b.textContent='▶';
- b.onclick=()=>{unlock();if(au.paused||au.ended){if(au.ended)au.currentTime=0;tryPlay()}else au.pause()};
+ b.onclick=()=>{if(au.paused||au.ended){if(au.ended)au.currentTime=0;unlocked=true;tryPlay()}else au.pause()};
  const info=document.createElement('div');info.className='pi';
  const sp=document.createElement('a');sp.href='https://open.spotify.com/track/'+p.id;sp.target='_blank';sp.rel='noopener';sp.textContent='Spotifyでフルで聴く';
  const pb=document.createElement('div');pb.className='pb';const f=document.createElement('i');f.id='pbar';pb.appendChild(f);
