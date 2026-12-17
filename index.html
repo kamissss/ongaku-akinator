@@ -199,12 +199,14 @@ async function api(path){
  let r=await go(t);
  if(r.status===401){t=await token(true);if(!t)throw new Error('login');r=await go(t)}
  if(r.status===429)throw new Error('busy');
- if(r.status===403)throw new Error('denied');
- if(!r.ok)throw new Error('http');
+ if(!r.ok){ // Spotifyからの理由をそのまま見せる
+  let m='';try{const j=await r.json();m=(j.error&&(j.error.message||j.error_description))||j.error_description||''}catch(e){}
+  const e=new Error(r.status===403?'denied':'http');e.detail=r.status+(m?' '+m:'');throw e;
+ }
  return r.json();
 }
 async function search(q,off){
- const d=await api('/search?'+new URLSearchParams({q,type:'track',limit:10,offset:off,market:'from_token'}));
+ const d=await api('/search?'+new URLSearchParams({q,type:'track',limit:10,offset:off}));
  return ((d.tracks&&d.tracks.items)||[]).filter(t=>t&&t.id);
 }
 
@@ -318,13 +320,19 @@ function show(p,why){
  $('player').replaceChildren(embed(p));
  const g=guessText();$('guess').hidden=!g;$('guess').textContent=g?'わたしの推理：'+g:'';
 }
+function explain(e){
+ const d=(e.detail||'').toLowerCase();
+ if(/premium/.test(d))return 'SpotifyがはかせのアカウントをまだPremiumだと認識してないみたい。少し時間をおいてからもう一回押してね（'+e.detail+'）';
+ if(/regist|developer dashboard|user management|not.*allow/.test(d))return 'このアプリを使う人として、まだ登録されてないみたい。開発者ページのUser Managementに、はかせのSpotifyのメールを入れてね（'+e.detail+'）';
+ return (ERR[e.message]||'うまく探せなかったよ。もう一回押してみて')+(e.detail?'（'+e.detail+'）':'');
+}
 const ERR={login:'ログインが切れたみたい。もう一回ログインしてね',busy:'Spotifyが混んでるみたい。少し待ってからもう一回押してね',denied:'Spotifyに断られちゃった。アプリの設定を確かめてね'};
 async function next(){
  if(busy)return;busy=true;setRate(false);
  let id=null,why='';
  if(A){
   $('title').textContent='次の曲を探してるよ…';$('artist').textContent='';$('player').hidden=true;$('guess').hidden=true;$('moreBox').hidden=true;
-  try{id=await pickRemote()}catch(e){why=ERR[e.message]||'うまく探せなかったよ。もう一回押してみて';modeUI()}
+  try{id=await pickRemote()}catch(e){why=explain(e);modeUI()}
  }else{const p=pick();id=p?p.id:null}
  S.cur=id;save();busy=false;show(id?byId(id):null,why);
 }
