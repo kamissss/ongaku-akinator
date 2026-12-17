@@ -49,11 +49,12 @@ li a{color:var(--ink);font-weight:700}
 .tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .clr{margin-top:12px;min-height:44px;padding:0 14px;font-size:14px;background:transparent}
 .ask{margin-top:10px;font-size:14px}
-.mode{margin:0 0 16px;padding:12px;border:3px solid var(--ink);border-radius:14px;background:var(--card);font-size:14px}
+.mode{margin:16px 0 0;padding:12px;border:3px solid var(--ink);border-radius:14px;background:var(--card);font-size:14px}
 .mode p{margin:0 0 6px}
 .mode button{width:100%;margin-top:6px}
 .mode #login{background:#1db954;color:#fff}
-#authMsg{margin:-8px 0 14px}
+#authMsg{margin:8px 0 0}
+.mini{min-height:36px;padding:0 12px;font-size:13px;margin-top:8px;background:transparent}
 #moreBox{flex-wrap:wrap}
 #moreBox button{flex:1 1 160px}.ask button{min-height:44px;padding:0 14px;font-size:14px;margin:6px 6px 0 0}
 .rec{display:block;width:min(60vw,220px);margin:6px auto 16px}
@@ -64,14 +65,14 @@ li a{color:var(--ink);font-weight:700}
 <main>
 <h1>スーパー<br>ディグ</h1>
 <p class="sub">流れる曲に「いい・ふつう・ちがう」で答えてね。答えるほど好みの曲に寄せていくよ。</p>
-<div class="mode" id="modeBox" hidden><p id="modeTxt"></p><button id="login">Spotifyにログインして無限モードにする</button><button id="logout" hidden>ログアウト</button></div>
-<p class="note" id="authMsg" hidden></p>
 
 <section id="start">
 <svg class="rec" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="98" fill="#111"/><g fill="none" stroke="#2c2c2c" stroke-width="1.4"><circle cx="100" cy="100" r="88"/><circle cx="100" cy="100" r="76"/><circle cx="100" cy="100" r="64"/><circle cx="100" cy="100" r="52"/></g><circle cx="100" cy="100" r="36" fill="#ff3d2e"/><text x="100" y="114" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="40" fill="#fff">?</text></svg>
 <p class="q">まずは今の気分は？</p>
 <div class="chips" id="vibes"></div>
 <button class="go" id="go">スタート</button>
+<div class="mode" id="modeBox" hidden><p id="modeTxt"></p><button id="login">Spotifyにログインして無限モードにする</button><button id="logout" hidden>ログアウト</button></div>
+<p class="note" id="authMsg" hidden></p>
 </section>
 
 <section id="play" hidden>
@@ -90,6 +91,7 @@ li a{color:var(--ink);font-weight:700}
 </div>
 <div class="row"><button id="skip">知らない・飛ばす</button><button id="reset">最初から</button></div>
 <p class="note" id="note">再生ボタンを押すとその場で流れるよ（このブラウザでSpotifyにログインしてないと30秒のプレビュー）。</p>
+<button class="mini" id="login3" hidden>Spotifyにログインして無限モードにする</button>
 </section>
 
 <section id="histBox" hidden>
@@ -279,6 +281,7 @@ function modeUI(){
  $('modeBox').hidden=!CLIENT_ID;
  $('modeTxt').textContent=A?'無限モード：Spotifyから毎回ちがう曲を探すよ':'いまは用意した'+POOL.length+'曲から出すよ。ログインすると無限に出せる';
  $('login').hidden=!!A;$('logout').hidden=!A;
+ $('login3').hidden=!!A||!CLIENT_ID;
 }
 function vibesUI(){
  const box=$('vibes');box.textContent='';
@@ -342,7 +345,7 @@ $('skip').onclick=()=>rate('skip');
 $('go').onclick=()=>{$('start').hidden=true;$('play').hidden=false;next()};
 $('reset').onclick=()=>{S={vibe:S.vibe,hist:[],cur:null,log:S.log,tracks:S.tracks};save();foundUI();modeUI();$('play').hidden=true;$('start').hidden=false};
 $('retry').onclick=()=>next();
-$('login').onclick=login;$('login2').onclick=login;$('logout').onclick=logout;
+$('login').onclick=login;$('login2').onclick=login;$('login3').onclick=login;$('logout').onclick=logout;
 $('fAll').onclick=()=>{filt='all';foundUI()};$('fGood').onclick=()=>{filt='good';foundUI()};
 $('clr').onclick=()=>{$('ask').hidden=false};$('clrNo').onclick=()=>{$('ask').hidden=true};
 $('clrYes').onclick=()=>{S.log=[];openId=null;save();$('ask').hidden=true;foundUI()};
