@@ -349,6 +349,7 @@ async function preview(p){
 function lt(){$('lt').textContent=L.ms?secs(L.ms)+' 聴いた':''}
 au.addEventListener('timeupdate',()=>{if(!want||!curUrl||au.src!==curUrl)return;const ms=au.currentTime*1000;if(ms>0){L.ms=Math.max(L.ms||0,ms);if(au.duration&&isFinite(au.duration))L.dur=au.duration*1000;lt();bar()}});
 au.addEventListener('play',()=>{if(au.src!==SILENT){$('tapHint').hidden=true;pp()}});
+au.addEventListener('error',()=>{if(!curUrl||au.src!==curUrl)return;const c=au.error?au.error.code:0;$('tapHint').textContent='この試聴はこの端末で再生できなかったよ（'+c+'）。「Spotifyでフルで聴く」から聴いてね';$('tapHint').hidden=false;pp()});
 au.addEventListener('pause',pp);au.addEventListener('ended',pp);
 function pp(){const b=document.getElementById('pp');if(b){const on=!au.paused&&!au.ended;b.textContent=on?'❚❚':'▶';b.setAttribute('aria-label',on?'止める':'再生')}}
 function bar(){const f=document.getElementById('pbar');if(f&&au.duration)f.style.width=Math.min(100,au.currentTime/au.duration*100)+'%'}
